@@ -1,0 +1,61 @@
+# Custom extension stack for RAGFlow (LocalStack + optional Ollama).
+# Sized conservatively for Apple Silicon / 8 GB RAM laptops; does not boot
+# upstream 8 GB Elasticsearch/MySQL containers unless invoked explicitly.
+#
+# Validate syntax:
+#   docker compose -f extensions/docker-compose.extensions.yml config
+# Start LocalStack only (S3 + SQS):
+#   docker compose -f extensions/docker-compose.extensions.yml up -d localstack
+# Start LocalStack + Ollama:
+#   docker compose -f extensions/docker-compose.extensions.yml --profile ollama up -d
+#
+# To attach to an existing upstream RAGFlow compose network (`ragflow`), create
+# a local override setting `external: true` on the `ragflow` network.
+
+services:
+  localstack:
+    image: localstack/localstack:4.0
+    container_name: ragflow-localstack
+    ports:
+      - "127.0.0.1:4566:4566"
+    environment:
+      SERVICES: s3,sqs
+      DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
+      PERSISTENCE: "0"
+    volumes:
+      - ragflow-localstack-data:/var/lib/localstack
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:4566/_localstack/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - ragflow-ext
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:0.6
+    container_name: ragflow-ollama
+    profiles: ["ollama"]
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ragflow-ollama-models:/root/.ollama
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:11434/api/tags"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    networks:
+      - ragflow-ext
+    restart: unless-stopped
+
+networks:
+  ragflow-ext:
+    driver: bridge
+
+volumes:
+  ragflow-localstack-data:
+  ragflow-ollama-models:

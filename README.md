@@ -1,3 +1,41 @@
+## Upstream Foundation
+
+This repository is a fork of **[infiniflow/ragflow](https://github.com/infiniflow/ragflow)** (base commit `344ecd3`), originally authored by InfiniFlow and contributors and licensed under the **Apache License 2.0** (see [`LICENSE`](./LICENSE)). All core RAGFlow indexing, parsing, retrieval, server, SDK, and UI code belongs to upstream; the original README is preserved intact below.
+
+## My Implementation & Extensions
+
+All custom engineering work is isolated in [`extensions/`](./extensions/) so upstream RAGFlow source files and `docker/docker-compose-base.yml` remain untouched:
+
+- **Docker Compose stack** ([`extensions/docker-compose.extensions.yml`](./extensions/docker-compose.extensions.yml)) — Lightweight loopback-bound LocalStack (`s3,sqs`, `512m` memory cap) and optional `ollama` profile (`2g` memory cap) sized for constrained local machines, plus `.env.example`.
+- **LocalStack ingestion pipeline** ([`extensions/localstack_ingest.py`](./extensions/localstack_ingest.py)) — Zero-dependency AWS SigV4-signed S3 document uploader with SHA-256 content-addressed manifest deduplication and SQS ingestion queue publishing.
+- **Ollama & RAGFlow API clients** ([`extensions/ollama_rag_client.py`](./extensions/ollama_rag_client.py)) — Thin stdlib clients for Ollama (`/api/tags`, `/api/embeddings`, `/api/chat`) and upstream RAGFlow `/api/v1` endpoints verified from `sdk/python/ragflow_sdk/` (`/datasets`, `/datasets/{id}/documents`, `/datasets/{id}/chunks`, `/retrieval`).
+- **Human-in-the-Loop (HITL) grounding review** ([`extensions/hitl_review.py`](./extensions/hitl_review.py)) — Citation validator, lexical grounding scorer, PII/secret detector & redactor (`email`, `ssn`, `api_key`), review queue (`pending` -> `approved` | `edited` | `rejected`), and SHA-256 hash-chained JSONL audit log with tamper detection.
+- **MCP server wiring** ([`extensions/mcp_rag_server.py`](./extensions/mcp_rag_server.py), [`extensions/mcp_config.example.json`](./extensions/mcp_config.example.json)) — Stdio JSON-RPC 2.0 MCP server exposing `verify_grounded_answer`, `resolve_review_item`, `list_review_queue`, and `check_rag_backends`.
+- **Evaluation & test suite** ([`extensions/eval_rag.py`](./extensions/eval_rag.py), [`extensions/tests/test_extensions.py`](./extensions/tests/test_extensions.py)) — Deterministic 10-case grounding/citation/PII benchmark plus unit, SigV4/Ollama/RAGFlow HTTP contract, and subprocess MCP stdio tests.
+
+### Architecture
+
+```text
+Documents -> LocalStackIngestPipeline (SHA-256 dedupe -> S3 -> SQS)
+                                                      │
+Caller / Agent -> extensions/mcp_rag_server.py        ▼
+                    ├── RAGFlowAPIClient (/api/v1/datasets, /retrieval)
+                    ├── OllamaRAGClient  (/api/tags, /api/embeddings, /api/chat)
+                    └── HITLReviewQueue  (citations + grounding + PII redaction + SHA-256 audit.jsonl)
+```
+
+### Verified Runs
+
+Ran locally on macOS (`arm64`), Docker Compose `v5.0.1`, Python `3.14.8`:
+
+- `docker compose -f extensions/docker-compose.extensions.yml --profile ollama config -q` — valid
+- `python3 -m unittest discover -s extensions/tests -v` — 5/5 tests passing
+- `python3 extensions/eval_rag.py` — 10/10 cases (`precision=1.0000`, `recall=1.0000`, `f1=1.0000`, `p50=0.0109ms`, `p95=0.0316ms`, `pii_redaction=True`, `audit_chain_intact=True`, `tamper_detected=True`)
+
+> **Scope note:** On an 8 GB RAM / 12 GiB free-disk laptop, upstream RAGFlow's 8 GB Elasticsearch stack, LocalStack, and Ollama container images were not booted locally; their HTTP/SigV4 integrations were contract-tested against local loopback HTTP stub servers.
+
+---
+
 <div align="center">
 <a href="https://cloud.ragflow.io/">
 <img src="https://raw.githubusercontent.com/infiniflow/ragflow/main/web/src/assets/logo-with-text.svg" width="520" alt="ragflow logo">

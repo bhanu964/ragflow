@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "ragflow-hitl": {
+      "command": "python3",
+      "args": ["extensions/mcp_rag_server.py"],
+      "env": {
+        "RAGFLOW_BASE_URL": "http://127.0.0.1:9380",
+        "AWS_ENDPOINT_URL": "http://127.0.0.1:4566",
+        "OLLAMA_BASE_URL": "http://127.0.0.1:11434",
+        "RAGFLOW_HITL_DIR": ".ragflow_hitl"
+      }
+    }
+  }
+}
